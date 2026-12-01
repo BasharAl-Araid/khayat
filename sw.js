@@ -1,9 +1,9 @@
 // يحفظ ملفات التطبيق حتى يفتح حتى بدون نت.
 // عند كل تحديث: غيّر الرقم هنا، وبـ APP_VERSION بـ app.js، وبـ ?v= بـ index.html
-const CACHE = 'khayat-v10';
+const CACHE = 'khayat-v11';
 const FONTS = 'kh-fonts';
 const PHOTOS = 'kh-photos';
-const ASSETS = ['./', 'index.html', 'app.css?v=10', 'config.js?v=10', 'draw.js?v=10', 'app.js?v=10', 'features.js?v=10', 'main.js?v=10', 'manifest.json',
+const ASSETS = ['./', 'index.html', 'app.css?v=11', 'config.js?v=11', 'draw.js?v=11', 'app.js?v=11', 'features.js?v=11', 'main.js?v=11', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -746,8 +746,8 @@ function settingsForm() {
     <h3 class="group-title">المظهر</h3>
     <div class="card">
       ${chipRow('theme', THEMES, 'الثيم')}
-      ${chipRow('wa', { wa: 'واتساب العادي', biz: 'واتساب الأعمال' }, 'الرسائل تنبعث من')}
-      <p class="small muted" style="margin:-4px 6px 10px">"الأعمال" يفتح قائمة المشاركة: اختار منها واتساب الأعمال وبعدين محادثة الزبون.</p>
+      ${chipRow('wa', { wa: 'واتساب العادي (تلقائي)', biz: 'واتساب الأعمال (بالمشاركة)' }, 'الرسائل تنبعث من')}
+      <p class="small muted" style="margin:-4px 6px 10px">• العادي: يفتح محادثة الزبون مباشرة والرسالة جاهزة.<br>• الأعمال: تطلع قائمة المشاركة، تختار منها واتساب الأعمال وبعدين محادثة الزبون.</p>
       <div class="opt"><span>اللون</span><div class="swatches">${Object.entries(ACCENTS).map(([v, [t, hex]]) =>
         `<button type="button" class="swatch${S.ui.accent === v ? ' on' : ''}" data-act="ui" data-k="accent" data-v="${v}" style="--c:${hex}" aria-label="${t}"></button>`).join('')}</div></div>
       ${chipRow('size', SIZES, 'حجم الخط')}
