@@ -243,7 +243,7 @@ img:not([src]) { visibility: hidden; }
 .mcell b { font-size: 18px; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; font-weight: 600; }
-.note { white-space: pre-wrap; font-size: 15px; }
+.note { white-space: pre-wrap; font-size: 15px; overflow-wrap: anywhere; }
 
 /* خطوات الحالة */
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -337,3 +337,71 @@ img:not([src]) { visibility: hidden; }
   #print td, #print th { border: 1px solid #000; padding: 2.5mm; text-align: center; }
   #print th { background: #eee; }
 }
+
+/* ===== الإصدار 6 ===== */
+.tabbar { grid-template-columns: repeat(5, 1fr); width: min(480px, calc(100% - 20px)); }
+.tabbar button { font-size: 10.5px; }
+.segbar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--glass); border: 1px solid var(--stroke); margin-bottom: 14px; }
+.segbar button { border: 0; background: none; border-radius: 12px; padding: 9px 4px; font-weight: 700; font-size: 14.5px; color: var(--muted); }
+.segbar button.on { background: var(--glass-strong); color: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.month-nav b { font-size: 17px; }
+.month-nav .icon-btn { width: 38px; height: 38px; }
+.row-acts { display: flex; gap: 14px; }
+.alerts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.alert { text-align: right; border-radius: 14px; padding: 10px 14px; font-weight: 600; font-size: 14.5px; border: 1px solid transparent; width: 100%; margin-bottom: 8px; display: block; }
+.alerts .alert { margin: 0; }
+.alert.warn { background: var(--orange-soft); color: var(--orange); }
+.alert.err { background: var(--red-soft); color: var(--red); }
+.alert.info { background: var(--accent-soft); color: var(--accent); }
+.field select { flex: 1; min-width: 0; border: 0; background: none; font-size: 17px; padding: 12px 0; -webkit-appearance: none; color: var(--accent); font-weight: 600; }
+.field .hint { color: var(--muted); font-size: 13px; flex: none; }
+.mfields label.bad { border-color: var(--red); background: var(--red-soft); }
+.load { border-radius: 12px; margin: 4px 14px 10px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; }
+.load.ok { background: var(--green-soft); color: var(--green); }
+.load.over { background: var(--red-soft); color: var(--red); }
+.assign { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+.assign select { flex: 1; min-width: 0; border-radius: 10px; border: 1px solid var(--stroke); background: var(--glass-strong); padding: 7px 8px; font-size: 15px; font-weight: 600; color: var(--accent); }
+.link-box { word-break: break-all; font-size: 13px; color: var(--muted); }
+.meter { height: 5px; border-radius: 3px; background: var(--edge); margin-top: 6px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--green); border-radius: 3px; }
+.meter i.low { background: var(--red); }
+/* التقويم */
+.cal { padding: 12px; }
+.cal-head, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal-head span { font-size: 12px; color: var(--muted); font-weight: 700; padding-bottom: 4px; }
+.cal-day { aspect-ratio: 1; border: 1px solid transparent; border-radius: 12px; background: var(--glass); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; position: relative; padding: 0; }
+.cal-day span { font-size: 13px; font-weight: 600; line-height: 1.1; }
+.cal-day b { font-size: 12px; line-height: 1.1; }
+.cal-day i { position: absolute; top: 1px; left: 3px; font-style: normal; font-size: 10px; }
+.cal-day.l1 { background: var(--green-soft); color: var(--green); }
+.cal-day.l2 { background: var(--orange-soft); color: var(--orange); }
+.cal-day.l3 { background: var(--red-soft); color: var(--red); }
+.cal-day.today { border-color: var(--accent); }
+.cal-day.sel { box-shadow: 0 0 0 2px var(--accent); }
+.cal-legend { display: flex; justify-content: center; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.cal-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 4px; vertical-align: -1px; }
+.cal-legend .l1 { background: var(--green); } .cal-legend .l2 { background: var(--orange); } .cal-legend .l3 { background: var(--red); }
+/* الرسم البياني */
+.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.ch-bar { fill: var(--accent); }
+.ch-bar.dim { opacity: .4; }
+.ch-axis { stroke: var(--muted); stroke-opacity: .5; stroke-width: 1; }
+.ch-grid { stroke: var(--muted); stroke-opacity: .2; stroke-width: 1; stroke-dasharray: 3 3; }
+.ch-txt { fill: var(--muted); font-size: 10px; }
+.ch-txt.sel { fill: var(--text); font-weight: 700; }
+.ch-val { fill: var(--text); font-size: 10px; font-weight: 700; }
+.top-group { margin-bottom: 10px; }
+.top-row { display: grid; grid-template-columns: minmax(80px, 38%) 1fr auto; align-items: center; gap: 10px; padding: 4px 0; font-size: 14.5px; }
+.top-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-bar { height: 8px; border-radius: 4px; background: var(--edge); overflow: hidden; }
+.top-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+/* زيادات الأسعار */
+details.card summary { cursor: pointer; list-style: none; }
+details.card summary::-webkit-details-marker { display: none; }
+details.card summary::after { content: " ▾"; color: var(--muted); }
+.extras { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.extras label { display: flex; align-items: center; gap: 6px; background: var(--glass); border: 1px solid var(--stroke); border-radius: 12px; padding: 4px 10px; font-size: 13px; }
+.extras label span { flex: 1; }
+.extras input { width: 64px; border: 0; background: none; outline: none; font-size: 15px; text-align: left; }
+.btn:disabled { opacity: .5; }

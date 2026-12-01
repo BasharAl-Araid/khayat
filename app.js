@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -19,7 +19,7 @@ const MODEL = [ // خيارات كل دشداشة
 const ITEM_TEXT = [['fabric', 'القماش'], ['color', 'اللون']];
 const STATUSES = [['received', 'مستلم'], ['sewing', 'قيد الخياطة'], ['ready', 'جاهز'], ['delivered', 'مُسلَّم']];
 const ST = Object.fromEntries(STATUSES);
-const TABLES = ['Customers', 'Measures', 'Orders', 'Items', 'Payments'];
+const TABLES = ['Customers', 'Measures', 'Orders', 'Items', 'Payments', 'Fabrics', 'Workers', 'Expenses', 'Config'];
 
 // المظهر
 const UI_DEFAULT = { theme: 'auto', accent: 'blue', size: 'm', font: 'system' };
@@ -65,6 +65,7 @@ const S = {
   cfg: Object.assign({ url: '', pin: '', shop: '' }, store.get('cfg', {})),
   ui: Object.assign({}, UI_DEFAULT, store.get('ui', {})),
   lastSync: store.get('lastSync', null),
+  meta: store.get('meta', {}),
   syncState: 'idle', syncError: '',
   tab: 'home', view: null, stack: [],
   q: '', orderFilter: 'active', sheetCtx: null, draft: null, reloadPending: false,
@@ -101,6 +102,12 @@ const up = (sheet, row) => ({ op: 'upsert', sheet, row });
 const rm = (sheet, id) => ({ op: 'remove', sheet, id });
 const unphoto = id => ({ op: 'unphoto', id });
 const orderNo = o => '#' + String(o.id).slice(-4).toUpperCase();
+const newToken = () => (uid() + uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 24);
+
+// إعدادات مشتركة محفوظة بالشيت (تبويب الإعدادات) حتى توصل لكل جهاز
+const cfgVal = (k, d = '') => { const r = S.db.Config.find(x => x.id === k); return r && r.value !== '' ? r.value : d; };
+const cfgOp = (k, v) => up('Config', { id: k, value: String(v ?? '') });
+const shopName = () => cfgVal('shop', S.cfg.shop || '');
 
 // ---------- قراءة البيانات ----------
 const cust = id => S.db.Customers.find(c => c.id === id);
@@ -232,6 +239,7 @@ function sync() {
       }
       const all = await api({ action: 'all' });
       if (!S.queue.length) { S.db = normalizeDb(all); store.set('db', S.db); }
+      S.meta = all._meta || {}; store.set('meta', S.meta);
       S.lastSync = Date.now(); store.set('lastSync', S.lastSync);
       S.syncState = 'idle'; S.syncError = '';
     } catch (e) {
@@ -365,7 +373,7 @@ function waPhone(p) {
   return d;
 }
 const waLink = (phone, text) => `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
-const shopLine = () => S.cfg.shop ? `\n${S.cfg.shop}` : '';
+const shopLine = () => shopName() ? `\n${shopName()}` : '';
 function msgReady(c, o) {
   const bal = orderBal(o), n = orderCount(o);
   return `السلام عليكم ${c.name} 🌷\n${n > 1 ? `دشاديشك (${n}) جاهزة` : 'دشداشتك جاهزة'} للاستلام.\n` +
@@ -390,7 +398,8 @@ const LISTS = {
       if (f === 'active' && o.status === 'delivered') return false;
       if (f === 'late' && !isLate(o)) return false;
       if (STATUSES.some(s => s[0] === f) && o.status !== f) return false;
-      return !q || matches(cust(o.customerId) || {}, q);
+      const no = q.replace('#', '').toUpperCase();
+      return !q || matches(cust(o.customerId) || {}, q) || (no.length >= 2 && orderNo(o).includes(no));
     });
     rows = f === 'delivered' || f === 'all' ? rows.sort(byRecent) : rows.sort(byDue);
     return rows.length ? list(rows.map(o => orderRow(o))) : '<div class="empty">ما كو طلبات</div>';
@@ -410,7 +419,8 @@ const VIEWS = {
     const ready = active.filter(o => o.status === 'ready').length;
     const debt = S.db.Customers.reduce((s, c) => s + Math.max(0, custBal(c.id)), 0);
     const upcoming = active.slice().sort(byDue).slice(0, 10);
-    return rootTop(S.cfg.shop || 'الخياط', `<button class="icon-btn" data-act="settings" aria-label="الإعدادات">${I.gear}</button>`) +
+    return rootTop(shopName() || 'الخياط', `<button class="icon-btn" data-act="settings" aria-label="الإعدادات">${I.gear}</button>`) +
+      (typeof homeAlerts === 'function' ? homeAlerts() : '') +
       (!S.cfg.url ? `<div class="card"><h3>أهلاً 👋</h3><p style="margin:0 0 12px">حتى تنحفظ البيانات بـ Google Sheets، حط رابط السكربت والرمز السري.</p>
         <button class="btn primary" data-act="settings">${I.gear} الإعدادات</button></div>` : '') +
       `<div class="stats">
@@ -434,7 +444,7 @@ const VIEWS = {
   orders() {
     const chips = [['active', 'الجارية'], ['late', 'متأخرة'], ...STATUSES, ['all', 'الكل']];
     return rootTop('الطلبات', `<button class="icon-btn" data-act="newOrder" aria-label="طلب جديد">${I.plus}</button>`) +
-      searchBox('بحث باسم الزبون') +
+      searchBox('بحث باسم الزبون أو رقم الطلب') +
       `<div class="chips">${chips.map(([k, t]) => `<button class="chip${S.orderFilter === k ? ' on' : ''}" data-act="filter" data-k="${k}">${t}</button>`).join('')}</div>
       <div id="results">${LISTS.orders()}</div>`;
   },
@@ -516,18 +526,24 @@ const VIEWS = {
           <div><span>الباقي</span><b class="${bal > 0 ? 'pos' : 'zero'}">${money(bal)}</b></div></div>
         ${pays.length ? `<div class="mt">${pays.map(p => `<div class="row" style="padding:10px 0">
           <div class="main"><div class="title">${money(p.amount)}</div><div class="sub">${fmtDate(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</div></div>
-          <button class="link" style="color:var(--red)" data-act="deletePayment" data-id="${esc(p.id)}">حذف</button></div>`).join('')}</div>` : ''}
+          <span class="row-acts"><button class="link" data-act="receipt" data-id="${esc(p.id)}">وصل</button>
+          <button class="link" style="color:var(--red)" data-act="deletePayment" data-id="${esc(p.id)}">حذف</button></span></div>`).join('')}</div>` : ''}
       </div>
       <h3 class="group-title">${items.length ? pieces(items.length) : 'الدشاديش'}</h3>
       ${items.length ? items.map((it, i) => `<div class="card item-view">
         <div class="iv-draw">${robeSVG(it)}</div>
         <div class="iv-info"><div class="iv-title">دشداشة ${i + 1}</div>${itemDetails(it)}
+          ${it.id && typeof workerSelect === 'function' ? workerSelect(it) : ''}
           ${it.fabricPhoto ? `<div class="fabric-thumb" data-act="viewPhoto" data-id="${esc(it.fabricPhoto)}">${photoImg(it.fabricPhoto)}</div>` : ''}</div>
       </div>`).join('') : '<div class="card empty">ما كو تفاصيل، اضغط تعديل وضيف دشداشة</div>'}
       <div class="card"><h3>القياسات ${m ? `<span class="small">(${fmtDate(m.date)})</span>` : ''}</h3>${measureGrid(m)}</div>
       <div class="btns">
         <button class="btn primary" data-act="shareOrder">${I.share} مشاركة / طباعة</button>
         ${c.phone ? `<a class="btn green" href="${esc(waLink(c.phone, o.status === 'ready' ? msgReady(c, o) : msgCustomer(c)))}" target="_blank" rel="noopener">${I.wa} واتساب</a>` : `<button class="btn" data-act="open" data-v="customer" data-id="${esc(c.id)}">ملف الزبون</button>`}
+      </div>
+      <div class="btns">
+        <button class="btn" data-act="trackLink">${I.share} رابط المتابعة</button>
+        <button class="btn" data-act="qrLabel">${I.print} ملصق QR</button>
       </div>
       ${c.phone ? `<button class="btn" data-act="open" data-v="customer" data-id="${esc(c.id)}" style="margin-bottom:14px">ملف الزبون</button>` : ''}
       <button class="btn danger" data-act="deleteOrder">${I.trash} حذف الطلب</button>`;
@@ -588,7 +604,8 @@ function measureForm(cid) {
 // ----- نموذج الطلب (أكثر من دشداشة) -----
 const newItem = (from = {}) => ({
   iid: uid(), id: '', ...Object.fromEntries(MODEL.map(([k, , opts]) => [k, from[k] || opts[0]])),
-  fabric: from.fabric || '', color: from.color || '', price: from.price ?? '', fabricPhoto: '', notes: '',
+  fabric: from.fabric || '', color: from.color || '', price: '', fabricPhoto: '', notes: '',
+  meters: '', workerId: from.workerId || '', priceAuto: true, metersAuto: true,
 });
 function itemEditor(it, i, count) {
   const tiles = ([k, t, opts]) => `<div class="opt"><span>${t}</span><div class="tiles">${opts.map((x, j) =>
@@ -601,8 +618,11 @@ function itemEditor(it, i, count) {
     <div class="item-preview">${robeSVG(it)}</div>
     ${MODEL.map(tiles).join('')}
     <div class="group">
-      ${ITEM_TEXT.map(([k, t]) => `<div class="field"><label>${t}</label><input name="${k}__${it.iid}" value="${esc(it[k])}" placeholder="${k === 'color' ? 'مثل: أبيض، كحلي، بيج' : 'نوع القماش'}"></div>`).join('')}
-      <div class="field"><label>السعر</label><input name="price__${it.iid}" inputmode="numeric" value="${esc(it.price)}" placeholder="بالدينار"></div>
+      <div class="field"><label>القماش</label><input name="fabric__${it.iid}" list="fabricList" value="${esc(it.fabric)}" placeholder="اختار من المخزن أو اكتب"></div>
+      <div class="field"><label>اللون</label><input name="color__${it.iid}" value="${esc(it.color)}" placeholder="مثل: أبيض، كحلي، بيج"></div>
+      <div class="field"><label>السعر</label><input name="price__${it.iid}" inputmode="numeric" value="${esc(it.price)}" placeholder="بالدينار"><span class="hint" data-hint="price"></span></div>
+      <div class="field"><label>الأمتار</label><input name="meters__${it.iid}" inputmode="decimal" value="${esc(it.meters)}" placeholder="تقريباً"><span class="hint">م</span></div>
+      ${typeof workerOptions === 'function' && S.db.Workers.length ? `<div class="field"><label>الخياط</label><select name="workerId__${it.iid}">${workerOptions(it.workerId)}</select></div>` : ''}
       <div class="field"><label>ملاحظات</label><input name="notes__${it.iid}" value="${esc(it.notes)}"></div>
     </div>
     <label class="fabric-pick">${it.fabricPhoto ? photoImg(it.fabricPhoto) : `${I.camera}<span>صورة القماش</span>`}${photoInput('item:' + it.iid)}</label>
@@ -612,12 +632,27 @@ function readItems() {
   const form = $('#sheet form'); if (!form || !S.draft) return;
   S.draft.items.forEach(it => {
     MODEL.forEach(([k]) => { const r = form.querySelector(`[name="${k}__${it.iid}"]:checked`); it[k] = r ? r.value : ''; });
-    ['fabric', 'color', 'price', 'notes'].forEach(k => { const el = form.elements[`${k}__${it.iid}`]; if (el) it[k] = el.value; });
+    ['fabric', 'color', 'price', 'notes', 'meters', 'workerId'].forEach(k => { const el = form.elements[`${k}__${it.iid}`]; if (el) it[k] = el.value; });
+    const fab = typeof fabricByName === 'function' ? fabricByName(it.fabric) : null;
+    it.fabricId = fab ? fab.id : '';
   });
+}
+/** السعر والأمتار التلقائية (من قائمة الأسعار وطول الدشداشة) إذا المستخدم ما كتبهن بإيده */
+function autoFill(card) {
+  if (typeof suggestedPrice !== 'function' || !S.draft) return;
+  const it = S.draft.items.find(x => x.iid === card.dataset.iid); if (!it) return;
+  const form = $('#sheet form');
+  const p = suggestedPrice(it), mt = suggestedMeters(form, it);
+  const pe = form.elements[`price__${it.iid}`], me = form.elements[`meters__${it.iid}`];
+  if (it.priceAuto && pe) { pe.value = p || ''; it.price = pe.value; }
+  if (it.metersAuto && me) { me.value = mt || ''; it.meters = me.value; }
+  const h = card.querySelector('[data-hint="price"]');
+  if (h) h.textContent = it.priceAuto && p ? 'تلقائي' : '';
 }
 function renderItems() {
   const box = $('#items'); if (!box) return;
   box.innerHTML = S.draft.items.map((it, i) => itemEditor(it, i, S.draft.items.length)).join('');
+  box.querySelectorAll('.item-card').forEach(autoFill);
   hydrate(box); updateTotal();
 }
 function updateTotal() {
@@ -628,11 +663,13 @@ function updateTotal() {
 function orderForm(cid, o) {
   const c = cust(cid);
   const m = o ? orderMeasure(o) : latestMeasure(cid);
-  const items = o ? orderItems(o).map(it => ({ ...it, iid: uid() })) : [];
+  const items = o ? orderItems(o).map(it => ({ ...it, iid: uid(), priceAuto: false, metersAuto: false })) : [];
   if (!items.length) items.push(newItem());
-  S.draft = { items, oldItems: o ? S.db.Items.filter(i => i.orderId === o.id) : [] };
+  S.draft = { items, oldItems: o ? S.db.Items.filter(i => i.orderId === o.id) : [], orderId: o?.id || '' };
+  const fabrics = S.db.Fabrics.map(f => `<option value="${esc(f.name)}"></option>`).join('');
   openSheet(o ? 'تعديل الطلب' : `طلب جديد — ${c.name}`,
-    `<h3 class="group-title">القياسات ${m ? '(ثابتة لكل الدشاديش)' : '(ما مسجلة سابقاً)'}</h3>${measureFields(m)}
+    `<datalist id="fabricList">${fabrics}<option value="قماش الزبون"></option></datalist>
+    <h3 class="group-title">القياسات ${m ? '(ثابتة لكل الدشاديش)' : '(ما مسجلة سابقاً)'}</h3>${measureFields(m)}
     <div id="items"></div>
     <button type="button" class="btn" data-act="addItem" style="margin-bottom:16px">${I.plus} إضافة دشداشة</button>
     <h3 class="group-title">الحساب والمواعيد</h3>
@@ -641,9 +678,11 @@ function orderForm(cid, o) {
       ${o ? '' : field('deposit', 'العربون', '', 'inputmode="numeric" placeholder="0"')}
       ${field('received', 'الاستلام', o ? o.received : today(), 'type="date"')}
       ${field('due', 'التسليم', o ? o.due : addDays(7), 'type="date"')}
+      <div id="dueLoad"></div>
       ${area('notes', 'ملاحظات', o?.notes)}</div>`,
     { form: 'order', ctx: { customerId: cid, id: o?.id } });
   renderItems();
+  if (typeof showDueLoad === 'function') showDueLoad();
 }
 
 function paymentForm(o) {
@@ -669,6 +708,7 @@ function pickList(q) {
 }
 
 function settingsForm() {
+  S.draft = { logo: cfgVal('logo') };
   const chipRow = (k, map, label) => `<div class="opt"><span>${label}</span><div class="chips wrap">${Object.entries(map).map(([v, t]) =>
     `<button type="button" class="chip${S.ui[k] === v ? ' on' : ''}" data-act="ui" data-k="${k}" data-v="${v}">${Array.isArray(t) ? t[0] : t}</button>`).join('')}</div></div>`;
   openSheet('الإعدادات', `
@@ -680,9 +720,9 @@ function settingsForm() {
       ${chipRow('size', SIZES, 'حجم الخط')}
       ${chipRow('font', FONTS, 'نوع الخط')}
     </div>
+    ${typeof settingsExtra === 'function' ? settingsExtra() : ''}
     <h3 class="group-title">الاتصال بالشيت</h3>
     <div class="group">
-      ${field('shop', 'اسم المحل', S.cfg.shop, 'placeholder="يطلع بالرسائل والبطاقة"')}
       ${field('url', 'رابط السكربت', S.cfg.url, 'dir="ltr" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" autocorrect="off" spellcheck="false"')}
       ${field('pin', 'الرمز السري', S.cfg.pin, 'type="password" autocapitalize="off"')}</div>
     <button type="button" class="btn" data-act="testConn" style="margin-bottom:10px">فحص الاتصال</button>
@@ -717,7 +757,8 @@ async function orderImage(o) {
 
   // الرأس
   box(0, 0, W, 210, 0, accent);
-  T(S.cfg.shop || 'بطاقة خياطة', 48, 82, { w: 800, color: '#fff' });
+  await drawLogo(x, P, 35, 140);
+  T(shopName() || 'بطاقة خياطة', 48, 82, { w: 800, color: '#fff' });
   T(`${c.name}${c.phone ? '  ·  ' + c.phone : ''}`, 36, 140, { w: 700, color: '#fff' });
   T(`طلب ${orderNo(o)}  ·  الاستلام ${fmtDate(o.received) || '—'}  ·  التسليم ${fmtDate(o.due) || '—'}  ·  ${pieces(items.length || 1)}`, 27, 186, { w: 500, color: 'rgba(255,255,255,.9)' });
 
@@ -770,26 +811,44 @@ async function orderImage(o) {
   return new Promise(res => cv.toBlob(res, 'image/png'));
 }
 
-let shareFile = null;
-async function shareOrder(o) {
+/** شعار المحل (إذا موجود) بدائرة بيضاء */
+async function drawLogo(x, lx, ly, s) {
+  const id = cfgVal('logo'); if (!id) return false;
+  const u = await photoURL(id); if (!u) return false;
+  try {
+    const im = await loadImg(u);
+    x.save(); x.beginPath(); x.arc(lx + s / 2, ly + s / 2, s / 2, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.clip();
+    const k = Math.max(s / im.width, s / im.height);
+    x.drawImage(im, lx + (s - im.width * k) / 2, ly + (s - im.height * k) / 2, im.width * k, im.height * k);
+    x.restore();
+    return true;
+  } catch { return false; }
+}
+
+let shareFile = null, shareText = '';
+/** يعرض صورة جاهزة ويا زر مشاركة (لازم ضغطة مباشرة من المستخدم) وزر طباعة */
+async function shareImage(make, filename, title, note, text = '') {
   toast('جاري تجهيز الصورة…');
   try {
-    const blob = await orderImage(o);
-    const c = cust(o.customerId) || { name: 'طلب' };
-    shareFile = new File([blob], `${c.name} ${orderNo(o)}.png`, { type: 'image/png' });
+    const blob = await make();
+    shareFile = new File([blob], filename, { type: 'image/png' }); shareText = text;
     const url = URL.createObjectURL(blob);
     $('#print').innerHTML = `<img src="${url}" alt="">`;
     const canShare = navigator.canShare && navigator.canShare({ files: [shareFile] });
-    openSheet('مشاركة الطلب', `<img class="share-preview" src="${url}" alt="صورة الطلب">
+    openSheet(title, `<img class="share-preview" src="${url}" alt="${esc(title)}">
       <div class="btns">
-        ${canShare ? `<button class="btn primary" data-act="doShare">${I.share} مشاركة</button>` : `<a class="btn primary" href="${url}" download="${esc(shareFile.name)}">${I.share} حفظ الصورة</a>`}
+        ${canShare ? `<button class="btn primary" data-act="doShare">${I.share} مشاركة</button>` : `<a class="btn primary" href="${url}" download="${esc(filename)}">${I.share} حفظ الصورة</a>`}
         <button class="btn" data-act="doPrint">${I.print} طباعة</button>
       </div>
-      <p class="small muted center">تگدر تبعثها للمعمل أو للزبون بالواتساب</p>`);
+      <p class="small muted center">${note}</p>`);
     $('#toast').hidden = true;
   } catch (e) {
     toast('ما گدرت أسوي الصورة: ' + (e.message || e), true);
   }
+}
+function shareOrder(o) {
+  const c = cust(o.customerId) || { name: 'طلب' };
+  return shareImage(() => orderImage(o), `${c.name} ${orderNo(o)}.png`, 'مشاركة الطلب', 'تگدر تبعثها للمعمل أو للزبون بالواتساب');
 }
 
 let toastT;
@@ -808,9 +867,11 @@ const FORMS = {
     const photo = S.draft.photo, oldPhoto = S.draft.oldPhoto;
     const c = { ...(old || {}), id: old ? old.id : uid(), name, phone: normDigits(f.phone).trim(),
       address: (f.address || '').trim(), notes: (f.notes || '').trim(), created: old ? old.created : today(), photo };
+    const m = old ? null : readMeasures(f, c.id);
+    if (m && !measuresOk(m, null)) return;
     const ops = [...await photoOps([photo]), up('Customers', c)];
     if (oldPhoto && oldPhoto !== photo) ops.push(unphoto(oldPhoto));
-    if (!old) { const m = readMeasures(f, c.id); if (m) ops.push(up('Measures', m)); }
+    if (m) ops.push(up('Measures', m));
     closeSheet(); mutate(ops);
     if (!old) go({ name: 'customer', id: c.id });
     toast('انحفظ ✅');
@@ -818,6 +879,7 @@ const FORMS = {
   measure(f, ctx) {
     const m = readMeasures(f, ctx.customerId);
     if (!m) return toast('اكتب قياس واحد على الأقل', true);
+    if (!measuresOk(m, latestMeasure(ctx.customerId))) return;
     closeSheet(); mutate([up('Measures', m)]); toast('انحفظ القياس ✅');
   },
   async order(f, ctx) {
@@ -830,21 +892,30 @@ const FORMS = {
     const m = readMeasures(f, cid);
     if (m) {
       if (base) m.notes = base.notes || '';
-      if (!base || MF.some(([k]) => String(m[k]) !== String(base[k] ?? ''))) { ops.push(up('Measures', m)); measureId = m.id; }
+      if (!base || MF.some(([k]) => String(m[k]) !== String(base[k] ?? ''))) {
+        if (!measuresOk(m, base)) return;
+        ops.push(up('Measures', m)); measureId = m.id;
+      }
     }
     const total = items.reduce((s, it) => s + num(it.price), 0);
     const o = { ...(old || {}), id: old ? old.id : uid(), customerId: cid, measureId, qty: items.length, total,
       status: old ? old.status : 'received', received: f.received || today(), due: f.due || '', notes: (f.notes || '').trim(),
-      ...Object.fromEntries(MODEL.map(([k]) => [k, ''])), fabric: '', color: '' };
+      ...Object.fromEntries(MODEL.map(([k]) => [k, ''])), fabric: '', color: '',
+      token: (old && old.token) || newToken(), readyDate: (old && old.readyDate) || '' };
     ops.push(...await photoOps(items.map(it => it.fabricPhoto)));
     ops.push(up('Orders', o));
     const keep = new Set();
     items.forEach((it, i) => {
       const id = it.id || uid(); keep.add(id);
+      const prev = oldItems.find(x => x.id === it.id);
+      // أجرة الخياط تنحفظ وقت التحديد، حتى لو تغيّرت أجرته بعدين ما تتغير الطلبات القديمة
+      const w = S.db.Workers.find(x => x.id === it.workerId);
+      const wage = !it.workerId ? '' : prev && prev.workerId === it.workerId && prev.wage !== '' ? num(prev.wage) : num(w && w.rate);
       ops.push(up('Items', { id, orderId: o.id, customerId: cid, n: i + 1,
         ...Object.fromEntries(MODEL.map(([k]) => [k, it[k] || ''])),
         fabric: (it.fabric || '').trim(), color: (it.color || '').trim(), price: num(it.price),
-        fabricPhoto: it.fabricPhoto || '', notes: (it.notes || '').trim() }));
+        fabricPhoto: it.fabricPhoto || '', notes: (it.notes || '').trim(),
+        fabricId: it.fabricId || '', meters: measureVal(it.meters), workerId: it.workerId || '', wage }));
     });
     const usedPhotos = new Set(items.map(it => it.fabricPhoto).filter(Boolean));
     oldItems.forEach(it => {
@@ -854,21 +925,26 @@ const FORMS = {
     const dep = num(f.deposit);
     if (!old && dep > 0) ops.push(up('Payments', { id: uid(), orderId: o.id, customerId: cid, amount: dep, date: today(), note: 'عربون' }));
     closeSheet(); mutate(ops);
-    if (!old) go({ name: 'order', id: o.id });
+    if (!old) { go({ name: 'order', id: o.id }); if (typeof confirmOrderSheet === 'function') confirmOrderSheet(o.id); }
     toast('انحفظ الطلب ✅');
   },
   payment(f, ctx) {
     const amount = num(f.amount);
     if (amount <= 0) return toast('اكتب المبلغ', true);
     const o = orderById(ctx.orderId);
+    const p = { id: uid(), orderId: o.id, customerId: o.customerId, amount, date: f.date || today(), note: (f.note || '').trim() };
     closeSheet();
-    mutate([up('Payments', { id: uid(), orderId: o.id, customerId: o.customerId, amount, date: f.date || today(), note: (f.note || '').trim() })]);
+    mutate([up('Payments', p)]);
     toast('انسجلت الدفعة ✅');
+    if (typeof receiptOffer === 'function') receiptOffer(p.id);
   },
-  settings(f) {
+  async settings(f) {
     S.cfg = { shop: (f.shop || '').trim(), url: (f.url || '').trim(), pin: (f.pin || '').trim() };
     store.set('cfg', S.cfg);
-    closeSheet(); render(); sync(); toast('انحفظت الإعدادات');
+    const ops = typeof settingsExtraOps === 'function' ? await settingsExtraOps(f) : [];
+    closeSheet();
+    if (ops.length) mutate(ops); else { render(); sync(); }
+    toast('انحفظت الإعدادات');
   },
 };
 
@@ -888,7 +964,7 @@ const ACT = {
   tab: d => setTab(d.t),
   open: d => { closeSheet(); go({ name: d.v, id: d.id }); },
   sync: () => sync(),
-  settings: settingsForm,
+  settings: () => settingsForm(),
   filter: d => { S.orderFilter = d.k; render(); },
   newCustomer: () => customerForm(null),
   editCustomer: () => customerForm(cust(S.view.id)),
@@ -922,7 +998,7 @@ const ACT = {
   newPayment: () => paymentForm(orderById(S.view.id)),
   shareOrder: () => shareOrder(orderById(S.view.id)),
   async doShare() {
-    try { await navigator.share({ files: [shareFile], title: shareFile.name }); }
+    try { await navigator.share(shareText ? { files: [shareFile], text: shareText } : { files: [shareFile], title: shareFile.name }); }
     catch (e) { if (e.name !== 'AbortError') toast('ما گدرت أشارك: ' + e.message, true); }
   },
   doPrint: () => window.print(),
@@ -936,7 +1012,9 @@ const ACT = {
   status(d) {
     const o = orderById(S.view.id);
     if (!o || o.status === d.k) return;
-    const n = { ...o, status: d.k };
+    // تاريخ الإنجاز: منه تنحسب أجور الخياطين بالأسبوع
+    const done = d.k === 'ready' || d.k === 'delivered';
+    const n = { ...o, status: d.k, readyDate: done ? (o.readyDate || today()) : '' };
     mutate([up('Orders', n)]);
     const c = cust(o.customerId);
     if (d.k === 'ready' && c && c.phone && confirm('تبعث رسالة واتساب للزبون إن الطلب جاهز؟')) window.open(waLink(c.phone, msgReady(c, n)), '_blank');
@@ -1019,7 +1097,12 @@ document.addEventListener('input', e => {
   } else if (t.id === 'pq') {
     $('#pickList').innerHTML = pickList(t.value);
     hydrate($('#pickList'));
-  } else if (t.name && t.name.startsWith('price__')) {
+  } else if (t.name && S.draft && S.draft.items) {
+    // إذا كتب السعر أو الأمتار بإيده، نوگف التعبئة التلقائية (وإذا مسحه ترجع)
+    const it = S.draft.items.find(x => t.name.endsWith('__' + x.iid));
+    if (it && t.name.startsWith('price__')) it.priceAuto = t.value.trim() === '';
+    if (it && t.name.startsWith('meters__')) it.metersAuto = t.value.trim() === '';
+    if (t.name === 'm_length') document.querySelectorAll('.item-card').forEach(autoFill);
     readItems(); updateTotal();
   }
 });
@@ -1028,14 +1111,16 @@ document.addEventListener('change', async e => {
   const t = e.target;
   // تغيير خيار أو لون ← تحديث رسم الدشداشة
   const card = t.closest && t.closest('.item-card');
-  if (card && S.draft && (t.type === 'radio' || t.name.startsWith('color__'))) {
+  if (card && S.draft && (t.type === 'radio' || t.name.startsWith('color__') || t.name.startsWith('fabric__'))) {
     readItems();
     const it = S.draft.items.find(x => x.iid === card.dataset.iid);
     card.querySelector('.item-preview').innerHTML = robeSVG(it);
     const tiles = card.querySelectorAll('.tile-img');
     let i = 0;
     MODEL.forEach(([k, , opts]) => opts.forEach(x => { const el = tiles[i++]; if (el) el.innerHTML = robeSVG({ ...it, [k]: x }, k); }));
+    autoFill(card); updateTotal();
   }
+  if (t.id === 'f_due' && typeof showDueLoad === 'function') showDueLoad();
   // اختيار صورة
   if (t.dataset && t.dataset.photoFor && t.files && t.files[0]) {
     try {
@@ -1048,6 +1133,9 @@ document.addEventListener('change', async e => {
       if (t.dataset.photoFor === 'customer') {
         S.draft.photo = id;
         const box = $('#custPhoto'); box.innerHTML = img; box.appendChild(t);
+      } else if (t.dataset.photoFor === 'logo') {
+        S.draft.logo = id;
+        const box = $('#logoPick'); box.innerHTML = img; box.appendChild(t);
       } else {
         readItems();
         const iid = t.dataset.photoFor.slice(5);
@@ -1058,26 +1146,4 @@ document.addEventListener('change', async e => {
       $('#toast').hidden = true;
     } catch (err) { toast(err.message || 'ما گدرت أضيف الصورة', true); }
   }
-});
-
-// ---------- التشغيل ----------
-applyUI();
-render();
-sync();
-window.addEventListener('online', () => sync());
-if ('serviceWorker' in navigator) {
-  // إذا وصلت نسخة جديدة، يعيد التحميل مرة وحدة حتى تشتغل
-  const hadController = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || S.reloadPending) return;
-    S.reloadPending = true;
-    if ($('#sheetWrap').hidden) location.reload(); // وإذا نموذج مفتوح، ينتظر لحد ما يتسكّر
-  });
-  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return;
-  sync();
-  // الآيفون يرجّع الصفحة من الذاكرة، فنفحص إذا اكو نسخة جديدة كل ما ينفتح التطبيق
-  if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
 });

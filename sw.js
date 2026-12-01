@@ -1,9 +1,9 @@
 // يحفظ ملفات التطبيق حتى يفتح حتى بدون نت.
 // عند كل تحديث: غيّر الرقم هنا، وبـ APP_VERSION بـ app.js، وبـ ?v= بـ index.html
-const CACHE = 'khayat-v5';
+const CACHE = 'khayat-v6';
 const FONTS = 'kh-fonts';
 const PHOTOS = 'kh-photos';
-const ASSETS = ['./', 'index.html', 'app.css?v=5', 'draw.js?v=5', 'app.js?v=5', 'manifest.json',
+const ASSETS = ['./', 'index.html', 'app.css?v=6', 'draw.js?v=6', 'app.js?v=6', 'features.js?v=6', 'main.js?v=6', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -22,8 +22,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
 
-  // خطوط Google: من الذاكرة أولاً
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+  // خطوط Google ومكتبة QR: من الذاكرة أولاً
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com' || url.hostname === 'cdnjs.cloudflare.com') {
     e.respondWith(caches.open(FONTS).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => {
       if (res.ok || res.type === 'opaque') c.put(e.request, res.clone());
       return res;

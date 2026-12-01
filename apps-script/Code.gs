@@ -28,6 +28,7 @@ const SCHEMA = {
     ['chestPocket', 'جيب الصدر'], ['sidePocket', 'الجيوب الجانبية'], ['closure', 'الزيك', '', ['الإغلاق']],
     ['fabric', 'القماش'], ['color', 'اللون'], ['total', 'السعر الكلي', 'n'], ['status', 'الحالة'],
     ['received', 'تاريخ الاستلام'], ['due', 'موعد التسليم'], ['notes', 'ملاحظات'],
+    ['readyDate', 'تاريخ الإنجاز'], ['token', 'رمز المتابعة'],
   ]},
   // كل طلب بيه دشداشة أو أكثر، وكل وحدة إلها تفاصيلها (الطلبات القديمة تفاصيلها بتبويب الطلبات)
   Items: { title: 'الدشاديش', cols: [
@@ -35,12 +36,27 @@ const SCHEMA = {
     ['collar', 'الياخة'], ['sleeveType', 'نوع الردن'], ['chestPocket', 'جيب الصدر'],
     ['sidePocket', 'الجيوب الجانبية'], ['closure', 'الزيك'], ['fabric', 'القماش'], ['color', 'اللون'],
     ['price', 'السعر', 'n'], ['fabricPhoto', 'صورة القماش'], ['notes', 'ملاحظات'],
+    ['fabricId', 'معرف القماش'], ['meters', 'الأمتار', 'n'], ['workerId', 'معرف الخياط'], ['wage', 'أجرة الخياط', 'n'],
   ]},
   Payments: { title: 'الدفعات', cols: [
     ['id', 'المعرف'], ['orderId', 'معرف الطلب'], ['customerId', 'معرف الزبون'],
     ['amount', 'المبلغ', 'n'], ['date', 'التاريخ'], ['note', 'ملاحظة'],
   ]},
+  Fabrics: { title: 'الأقمشة', cols: [
+    ['id', 'المعرف'], ['name', 'الاسم'], ['price', 'سعر الدشداشة', 'n'], ['stock', 'المستلم بالمتر', 'n'],
+    ['min', 'حد التنبيه بالمتر', 'n'], ['notes', 'ملاحظات'],
+  ]},
+  Workers: { title: 'الخياطين', cols: [
+    ['id', 'المعرف'], ['name', 'الاسم'], ['phone', 'الهاتف'], ['rate', 'أجرة القطعة', 'n'], ['active', 'فعّال'],
+  ]},
+  Expenses: { title: 'المصاريف', cols: [
+    ['id', 'المعرف'], ['date', 'التاريخ'], ['category', 'النوع'], ['amount', 'المبلغ', 'n'],
+    ['note', 'ملاحظة'], ['workerId', 'معرف الخياط'],
+  ]},
+  Config: { title: 'الإعدادات', cols: [['id', 'المفتاح'], ['value', 'القيمة']] },
 };
+
+const BACKUP_KEEP = 12; // كم نسخة احتياطية تبقى
 
 function doGet() {
   return ContentService.createTextOutput('تطبيق الخياط يشتغل ✅');
@@ -50,8 +66,12 @@ function doPost(e) {
   let out;
   try {
     const req = JSON.parse(e.postData.contents);
-    if (String(req.pin) !== String(PIN)) throw new Error('الرمز السري غلط');
-    out = { ok: true, result: handle_(req) };
+    // صفحة متابعة الزبون: بدون رمز سري، بس برمز الطلب الخاص
+    if (req.action === 'public') out = { ok: true, result: publicOrder_(req.token) };
+    else {
+      if (String(req.pin) !== String(PIN)) throw new Error('الرمز السري غلط');
+      out = { ok: true, result: handle_(req) };
+    }
   } catch (err) {
     out = { ok: false, error: String((err && err.message) || err) };
   }
@@ -64,8 +84,10 @@ function handle_(req) {
   if (req.action === 'all') {
     const res = {};
     Object.keys(SCHEMA).forEach(k => res[k] = readAll_(k));
+    res._meta = { lastBackup: PropertiesService.getScriptProperties().getProperty('LAST_BACKUP') || '' };
     return res;
   }
+  if (req.action === 'backup') return backup();
   if (req.action === 'photo') {
     const f = findPhoto_(req.id);
     if (!f) return null;
@@ -96,6 +118,58 @@ function handle_(req) {
 function setup() {
   Object.keys(SCHEMA).forEach(sheet_);
   folder_(); // حتى يطلب صلاحية Google Drive للصور
+  // نسخة احتياطية تلقائية كل يوم جمعة الساعة 3 الفجر
+  if (!ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'backup')) {
+    ScriptApp.newTrigger('backup').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(3).create();
+  }
+}
+
+// ---------- النسخة الاحتياطية ----------
+function backup() {
+  const props = PropertiesService.getScriptProperties();
+  let folder;
+  try { folder = DriveApp.getFolderById(props.getProperty('BACKUP_FOLDER')); }
+  catch (e) { folder = DriveApp.createFolder('نسخ احتياطية - الخياط'); props.setProperty('BACKUP_FOLDER', folder.getId()); }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH-mm');
+  DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' - نسخة ' + stamp, folder);
+  // نخلي آخر النسخ بس
+  const files = [];
+  const it = folder.getFiles();
+  while (it.hasNext()) files.push(it.next());
+  files.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(BACKUP_KEEP).forEach(f => f.setTrashed(true));
+  const now = new Date().toISOString();
+  props.setProperty('LAST_BACKUP', now);
+  return now;
+}
+
+// ---------- صفحة المتابعة العامة ----------
+function publicOrder_(token) {
+  if (!/^[a-z0-9]{16,40}$/.test(String(token || ''))) throw new Error('رابط غير صحيح');
+  const orders = readAll_('Orders');
+  const o = orders.filter(x => x.token === token)[0];
+  if (!o) throw new Error('الطلب غير موجود');
+  const c = readAll_('Customers').filter(x => x.id === o.customerId)[0] || {};
+  const items = readAll_('Items').filter(i => i.orderId === o.id).sort((a, b) => a.n - b.n)
+    .map(i => ({ collar: i.collar, sleeveType: i.sleeveType, chestPocket: i.chestPocket, sidePocket: i.sidePocket,
+      closure: i.closure, fabric: i.fabric, color: i.color, notes: i.notes }));
+  if (!items.length && (o.collar || o.closure || o.fabric || o.color)) {
+    items.push({ collar: o.collar, sleeveType: o.sleeveType, chestPocket: '', sidePocket: '', closure: o.closure, fabric: o.fabric, color: o.color, notes: '' });
+  }
+  const measures = readAll_('Measures');
+  const m = measures.filter(x => x.id === o.measureId)[0] ||
+    measures.filter(x => x.customerId === o.customerId).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+  if (m) { delete m.id; delete m.customerId; }
+  const paid = readAll_('Payments').filter(p => p.orderId === o.id).reduce((s, p) => s + Number(p.amount || 0), 0);
+  const cfg = {};
+  readAll_('Config').forEach(r => cfg[r.id] = r.value);
+  return {
+    shop: cfg.shop || '', shopPhone: cfg.shopPhone || '',
+    customer: String(c.name || '').split(' ')[0],
+    no: '#' + String(o.id).slice(-4).toUpperCase(),
+    status: o.status, received: o.received, due: o.due,
+    total: Number(o.total || 0), paid: paid, items: items, measures: m, qty: Number(o.qty || items.length || 1),
+  };
 }
 
 // ---------- الصور: مجلد خاص بـ Google Drive (مو مشارك ويا أحد) ----------
