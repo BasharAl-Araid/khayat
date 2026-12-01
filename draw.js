@@ -78,15 +78,22 @@ function robeSVG(it, crop) {
   }[it.collar] || '';
 
   // الكبك
+  const part = d => `<path d="${d}" fill="${fill}" ${S}/>`;
+  const kabak = d => part(d) + `<path d="M-16,-18.5 H16" ${dash}/>` + btn(10, -10, 2.4);
   const cuff = {
-    'كبك عدل': 'M-19,-22 H19 V0 H-19 Z',
-    'كبك دور': 'M-19,-22 H19 V-9 Q19,0 10,0 H-10 Q-19,0 -19,-9 Z',
-    'كبك مثلث': 'M-19,-22 H19 V-6 L0,5 L-19,-6 Z',
-    'كبك قوس': 'M-19,-22 H19 V-5 Q0,9 -19,-5 Z',
+    'كبك قوس': kabak('M-19,-22 H19 V-5 Q0,9 -19,-5 Z'),
+    'كبك مثلث': kabak('M-19,-22 H19 V-6 L0,5 L-19,-6 Z'),
+    'كبك دور': kabak('M-19,-22 H19 V-9 Q19,0 10,0 H-10 Q-19,0 -19,-9 Z'),
+    'كبك عدل': kabak('M-19,-22 H19 V0 H-19 Z'),
+    // بزمة أطول
+    'ردن عالي': part('M-19,-36 H19 V0 H-19 Z') + `<path d="M-16,-32.5 H16 M-16,-3.5 H16" ${dash}/>` + btn(10, -18, 2.4),
+    // طبقتين: الطبقة الفوقانية مطوية على التحتانية، والحافة متراكبة
+    'بزمة طباقية': part('M-19,-26 H19 V0 H-19 Z') + part('M-19,-26 H19 V-12 H-19 Z') +
+      `<path d="M7,-12 V0" ${S}/><path d="M-16,-22.5 H16 M-16,-3.5 H4" ${dash}/>`,
+    // بزمة بدكمتين
+    'بزمة دكم': part('M-19,-24 H19 V0 H-19 Z') + `<path d="M-16,-20.5 H16 M-16,-3.5 H16" ${dash}/>` + btn(-6, -12, 2.6) + btn(8, -12, 2.6),
   }[it.sleeveType];
-  if (cuff) {
-    out += mirror(`<g transform="translate(40,264) rotate(18.43)"><path d="${cuff}" fill="${fill}" ${S}/><path d="M-16,-18.5 H16" ${dash}/>${btn(10, -10, 2.4)}</g>`);
-  }
+  if (cuff) out += mirror(`<g transform="translate(40,264) rotate(18.43)">${cuff}</g>`);
 
   const vb = crop ? ROBE_CROP[crop] : '0 0 300 520';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="رسم الدشداشة">${out}</svg>`;
