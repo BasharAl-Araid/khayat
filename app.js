@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -22,7 +22,7 @@ const ST = Object.fromEntries(STATUSES);
 const TABLES = ['Customers', 'Measures', 'Orders', 'Items', 'Payments', 'Fabrics', 'Workers', 'Expenses', 'Config'];
 
 // المظهر
-const UI_DEFAULT = { theme: 'auto', accent: 'blue', size: 'm', font: 'system' };
+const UI_DEFAULT = { theme: 'auto', accent: 'blue', size: 'm', font: 'system', wa: 'wa' };
 const THEMES = { auto: 'تلقائي', light: 'فاتح', dark: 'داكن' };
 const ACCENTS = { blue: ['أزرق', '#0a7cff'], teal: ['فيروزي', '#0e9aa7'], purple: ['بنفسجي', '#7c4dff'], pink: ['وردي', '#e0457b'], brown: ['بني', '#a0662b'] };
 const SIZES = { s: ['صغير', 0.9], m: ['عادي', 1], l: ['كبير', 1.12], xl: ['كبير جداً', 1.25] };
@@ -387,7 +387,18 @@ function waPhone(p) {
   else if (d.length === 10 && d.startsWith('7')) d = '964' + d;
   return d;
 }
-const waLink = (phone, text) => `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
+/** رابط الواتساب: العادي (wa.me) أو واتساب الأعمال حسب الإعدادات */
+const waLink = (phone, text) => S.ui.wa === 'biz'
+  ? `whatsapp-business://send?phone=${waPhone(phone)}&text=${encodeURIComponent(text)}`
+  : `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
+/** روابط التطبيقات (whatsapp-business:) لازم تنفتح بنفس الصفحة مو بتبويب جديد */
+function openWa(url) { if (url.startsWith('https:')) window.open(url, '_blank'); else location.href = url; }
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="whatsapp-business:"]');
+  if (!a) return;
+  e.preventDefault();
+  location.href = a.getAttribute('href');
+}, true);
 const shopLine = () => shopName() ? `\n${shopName()}` : '';
 function msgReady(c, o) {
   const bal = orderBal(o), n = orderCount(o);
@@ -730,6 +741,7 @@ function settingsForm() {
     <h3 class="group-title">المظهر</h3>
     <div class="card">
       ${chipRow('theme', THEMES, 'الثيم')}
+      ${chipRow('wa', { wa: 'واتساب العادي', biz: 'واتساب الأعمال' }, 'الرسائل تنبعث من')}
       <div class="opt"><span>اللون</span><div class="swatches">${Object.entries(ACCENTS).map(([v, [t, hex]]) =>
         `<button type="button" class="swatch${S.ui.accent === v ? ' on' : ''}" data-act="ui" data-k="accent" data-v="${v}" style="--c:${hex}" aria-label="${t}"></button>`).join('')}</div></div>
       ${chipRow('size', SIZES, 'حجم الخط')}
@@ -1022,6 +1034,7 @@ const ACT = {
   },
   ui: d => {
     S.ui[d.k] = d.v; store.set('ui', S.ui); applyUI();
+    if (d.k === 'wa') render(); // حتى روابط الصفحة تتحدّث
     document.querySelectorAll(`[data-act="ui"][data-k="${d.k}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === d.v));
   },
   status(d) {
@@ -1032,7 +1045,7 @@ const ACT = {
     const n = { ...o, status: d.k, readyDate: done ? (o.readyDate || today()) : '' };
     mutate([up('Orders', n)]);
     const c = cust(o.customerId);
-    if (d.k === 'ready' && c && c.phone && confirm('تبعث رسالة واتساب للزبون إن الطلب جاهز؟')) window.open(waLink(c.phone, msgReady(c, n)), '_blank');
+    if (d.k === 'ready' && c && c.phone && confirm('تبعث رسالة واتساب للزبون إن الطلب جاهز؟')) openWa(waLink(c.phone, msgReady(c, n)));
     if (d.k === 'delivered') {
       const bal = orderBal(n);
       if (bal > 0 && confirm(`باقي ${money(bal)} على الطلب.\nتسجّل إنه دفع المبلغ الباقي هسه؟`)) {
