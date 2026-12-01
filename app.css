@@ -405,3 +405,12 @@ details.card summary::after { content: " ▾"; color: var(--muted); }
 .extras label span { flex: 1; }
 .extras input { width: 64px; border: 0; background: none; outline: none; font-size: 15px; text-align: left; }
 .btn:disabled { opacity: .5; }
+/* البحث بالصوت */
+.search input { padding-left: 50px; }
+.search .mic { position: absolute; left: 5px; top: 5px; width: 36px; height: 36px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); }
+.search .mic svg { position: static; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.search .mic.listening { background: var(--red); color: #fff; animation: pulse 1.1s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 50%, transparent); } 50% { box-shadow: 0 0 0 8px transparent; } }
+.search > svg { z-index: 1; pointer-events: none; }
+.search .mic { z-index: 1; }

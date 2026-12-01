@@ -780,3 +780,32 @@ async function ensureLogoSmall() {
     mutate(await logoSmallOps(await (await fetch(u)).blob()));
   } catch { /* نحاول المرة الجاية */ } finally { logoFixing = false; }
 }
+
+// ---------- البحث بالصوت ----------
+let voiceRec = null;
+ACT.voice = d => {
+  const input = document.getElementById(d.for);
+  const btn = document.querySelector(`.mic[data-for="${d.for}"]`);
+  if (!input) return;
+  if (voiceRec) { voiceRec.stop(); return; } // ضغطة ثانية توگف
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // إذا الجهاز ما يدعم التعرف على الصوت: نفتح الكيبورد وننصح بمايك الكيبورد
+  const fallback = msg => { toast(msg, true); input.focus(); };
+  if (!SR) return fallback('اضغط على مايك الكيبورد 🎤 واحچي الاسم');
+  const r = new SR();
+  r.lang = 'ar-IQ'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  r.onstart = () => { btn && btn.classList.add('listening'); toast('🎤 احچي اسم الزبون…'); };
+  r.onresult = e => {
+    const text = Array.from(e.results).map(x => x[0].transcript).join(' ').replace(/[.,،؟?!]/g, '').trim();
+    input.value = text;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  r.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') fallback('الصوت مو مسموح هنا، استعمل مايك الكيبورد 🎤');
+    else if (e.error === 'no-speech') toast('ما سمعت شي، جرّب مرة ثانية', true);
+    else if (e.error !== 'aborted') fallback('ما اشتغل الصوت، استعمل مايك الكيبورد 🎤');
+  };
+  r.onend = () => { btn && btn.classList.remove('listening'); voiceRec = null; if (input.value) $('#toast').hidden = true; };
+  voiceRec = r;
+  try { r.start(); } catch { voiceRec = null; fallback('ما اشتغل الصوت، استعمل مايك الكيبورد 🎤'); }
+};

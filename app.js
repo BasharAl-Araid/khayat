@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -128,7 +128,19 @@ const custBal = cid => custTotal(cid) - custPaid(cid);
 const isLate = o => o.status !== 'delivered' && o.due && o.due < today();
 function byRecent(a, b) { return String(b.received).localeCompare(String(a.received)) || String(b.id).localeCompare(String(a.id)); }
 function byDue(a, b) { return (a.due || '9999').localeCompare(b.due || '9999'); }
-const matches = (c, q) => !q || String(c.name).includes(q) || normDigits(c.phone).includes(normDigits(q));
+/** توحيد الكتابة العربية حتى البحث (بالكتابة أو بالصوت) ما يفرّق بين أ/ا، ة/ه، ى/ي والتشكيل */
+const normAr = s => normDigits(s).toLowerCase()
+  .replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه')
+  .replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/[.,،؟?!]/g, ' ').replace(/\s+/g, ' ').trim();
+function matches(c, q) {
+  if (!q) return true;
+  const name = normAr(c.name), nq = normAr(q);
+  if (!nq) return true;
+  const qd = normDigits(q).replace(/\D/g, '');
+  return nq.split(' ').every(w => name.includes(w))        // كل الكلمات بأي ترتيب
+    || name.replace(/ /g, '').includes(nq.replace(/ /g, '')) // عبدالله = عبد الله
+    || (qd.length >= 3 && normDigits(c.phone).replace(/\D/g, '').includes(qd));
+}
 
 /** دشاديش الطلب. الطلبات القديمة (قبل الإصدار 4) تفاصيلها بالطلب نفسه فتنعرض كدشداشة وحدة */
 function orderItems(o) {
@@ -336,8 +348,10 @@ function syncNote() {
   } else { dot = 'warn'; txt = 'ما صارت مزامنة بعد'; }
   return `<div class="sync-note" id="syncNote"><span class="dot ${dot}"></span>${esc(txt)}</div>`;
 }
+const micBtn = target => `<button type="button" class="mic" data-act="voice" data-for="${target}" aria-label="بحث بالصوت">
+  <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>`;
 function searchBox(ph) {
-  return `<div class="search">${I.search}<input id="q" type="search" placeholder="${ph}" value="${esc(S.q)}" autocomplete="off"></div>`;
+  return `<div class="search">${I.search}<input id="q" type="search" placeholder="${ph}" value="${esc(S.q)}" autocomplete="off">${micBtn('q')}</div>`;
 }
 const avatar = (c, cls = 'avatar') => `<div class="${cls}">${esc(initial(c.name))}${photoImg(c.photo)}</div>`;
 function custRow(c, showBal = true) {
@@ -697,7 +711,7 @@ function paymentForm(o) {
 }
 
 function pickCustomer() {
-  openSheet('اختار الزبون', `<div class="search">${I.search}<input id="pq" type="search" placeholder="بحث بالاسم أو الرقم" autocomplete="off"></div>
+  openSheet('اختار الزبون', `<div class="search">${I.search}<input id="pq" type="search" placeholder="بحث بالاسم أو الرقم" autocomplete="off">${micBtn('pq')}</div>
     <button class="btn" data-act="newCustomer" style="margin-bottom:14px">${I.plus} زبون جديد</button>
     <div id="pickList">${pickList('')}</div>`);
 }
