@@ -1,7 +1,7 @@
 // ---------- التشغيل ----------
 applyUI();
 render();
-sync();
+sync().then(ensureLogoSmall);
 window.addEventListener('online', () => sync());
 if ('serviceWorker' in navigator) {
   // إذا وصلت نسخة جديدة، يعيد التحميل مرة وحدة حتى تشتغل

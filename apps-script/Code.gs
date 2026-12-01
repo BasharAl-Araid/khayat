@@ -145,7 +145,7 @@ function backup() {
 
 // ---------- صفحة المتابعة العامة ----------
 function publicOrder_(token) {
-  if (!/^[a-z0-9]{16,40}$/.test(String(token || ''))) throw new Error('رابط غير صحيح');
+  if (!/^[a-z0-9]{10,40}$/.test(String(token || ''))) throw new Error('رابط غير صحيح');
   const orders = readAll_('Orders');
   const o = orders.filter(x => x.token === token)[0];
   if (!o) throw new Error('الطلب غير موجود');
@@ -163,8 +163,16 @@ function publicOrder_(token) {
   const paid = readAll_('Payments').filter(p => p.orderId === o.id).reduce((s, p) => s + Number(p.amount || 0), 0);
   const cfg = {};
   readAll_('Config').forEach(r => cfg[r.id] = r.value);
+  // نسخة صغيرة من الشعار (التطبيق يسويها) حتى تطلع بالصفحة
+  let logo = '';
+  if (cfg.logoSmall) {
+    try {
+      const f = findPhoto_(cfg.logoSmall);
+      if (f) { const b = f.getBlob(); logo = 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()); }
+    } catch (e) { /* بدون شعار */ }
+  }
   return {
-    shop: cfg.shop || '', shopPhone: cfg.shopPhone || '',
+    shop: cfg.shop || '', shopPhone: cfg.shopPhone || '', logo: logo,
     customer: String(c.name || '').split(' ')[0],
     no: '#' + String(o.id).slice(-4).toUpperCase(),
     status: o.status, received: o.received, due: o.due,

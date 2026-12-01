@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 6;
+const APP_VERSION = 7;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -102,7 +102,8 @@ const up = (sheet, row) => ({ op: 'upsert', sheet, row });
 const rm = (sheet, id) => ({ op: 'remove', sheet, id });
 const unphoto = id => ({ op: 'unphoto', id });
 const orderNo = o => '#' + String(o.id).slice(-4).toUpperCase();
-const newToken = () => (uid() + uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 24);
+// 12 حرف/رقم = أكثر من 4 مليون مليار احتمال، فما ينخمّن، والرابط يبقى قصير
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 
 // إعدادات مشتركة محفوظة بالشيت (تبويب الإعدادات) حتى توصل لكل جهاز
 const cfgVal = (k, d = '') => { const r = S.db.Config.find(x => x.id === k); return r && r.value !== '' ? r.value : d; };

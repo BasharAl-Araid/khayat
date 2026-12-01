@@ -551,7 +551,11 @@ Object.assign(ACT, {
 
 // ---------- رابط المتابعة وملصق QR ----------
 const scriptId = () => { const m = String(S.cfg.url).match(/\/macros\/s\/([\w-]+)\/exec/); return m ? m[1] : ''; };
-const trackURL = o => `${location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')}track.html#s=${scriptId()}&t=${o.token}`;
+const appBase = () => location.href.split(/[?#]/)[0].replace(/[^/]*$/, '');
+/** رابط قصير (…/t/#رمز) إذا السكربت هو نفسه المكتوب بـ config.js، وإلا الرابط الطويل */
+const trackURL = o => typeof KH_SCRIPT_ID === 'string' && KH_SCRIPT_ID === scriptId()
+  ? `${appBase()}t/#${o.token}`
+  : `${appBase()}track.html#s=${scriptId()}&t=${o.token}`;
 function ensureToken(o) {
   if (o.token) return o;
   const n = { ...o, token: newToken() };
@@ -560,11 +564,12 @@ function ensureToken(o) {
 }
 function orderConfirmMsg(o, c) {
   const paid = orderPaid(o.id), bal = num(o.total) - paid;
-  return `السلام عليكم ${c.name} 🌷\nاستلمنا طلبك ${orderNo(o)} (${pieces(orderCount(o))}).\n` +
-    `موعد التسليم: ${o.due ? fmtDate(o.due) : 'نبلغك'}\n` +
-    (num(o.total) ? `المبلغ: ${money(o.total)}\n` : '') +
-    (paid ? `العربون: ${money(paid)}\nالباقي: ${money(bal)}\n` : '') +
-    `شكراً لثقتك.` + (scriptId() && o.token ? `\nتابع طلبك من هنا:\n${trackURL(o)}` : '') + shopLine();
+  return `السلام عليكم ${c.name} 🌷\nاستلمنا طلبك *${orderNo(o)}* (${pieces(orderCount(o))})\n\n` +
+    `📅 موعد التسليم: ${o.due ? fmtDate(o.due) : 'نبلغك'}\n` +
+    (num(o.total) ? `💵 المبلغ: ${money(o.total)}\n` : '') +
+    (paid ? `✅ العربون: ${money(paid)}\n⏳ الباقي: ${money(bal)}\n` : '') +
+    (scriptId() && o.token ? `\n🔗 تابع طلبك:\n${trackURL(o)}\n` : '') +
+    `\nشكراً لثقتك` + shopLine();
 }
 function confirmOrderSheet(oid) {
   const o = orderById(oid); if (!o) return;
@@ -583,7 +588,7 @@ Object.assign(ACT, {
     const o = ensureToken(orderById(S.view.id));
     const c = cust(o.customerId) || { name: '', phone: '' };
     const url = trackURL(o);
-    const msg = `السلام عليكم ${c.name} 🌷\nتگدر تتابع حالة طلبك ${orderNo(o)} من هنا:\n${url}` + shopLine();
+    const msg = `السلام عليكم ${c.name} 🌷\nتگدر تتابع حالة طلبك *${orderNo(o)}* من هنا:\n\n🔗 ${url}\n` + shopLine();
     openSheet('رابط المتابعة', `<div class="card"><div class="link-box" dir="ltr">${esc(url)}</div></div>
       <div class="btns">
         ${c.phone ? `<a class="btn green" href="${esc(waLink(c.phone, msg))}" target="_blank" rel="noopener">${I.wa} ابعثه للزبون</a>` : '<span></span>'}
@@ -746,10 +751,32 @@ async function settingsExtraOps(f) {
   Object.keys(f).filter(k => k.startsWith('ex__')).forEach(k => { const v = num(f[k]); if (v) ex[k.slice(4)] = v; });
   if (JSON.stringify(ex) !== JSON.stringify(extrasMap())) ops.push(cfgOp('extras', JSON.stringify(ex)));
   if (S.draft && (S.draft.logo || '') !== cfgVal('logo')) {
-    const old = cfgVal('logo');
+    const old = cfgVal('logo'), oldSmall = cfgVal('logoSmall');
+    const blob = pendingPhotos[S.draft.logo];
+    const smallOps = blob ? await logoSmallOps(blob) : [cfgOp('logoSmall', '')];
     ops.unshift(...await photoOps([S.draft.logo]));
     if (old) ops.push(unphoto(old));
-    ops.push(cfgOp('logo', S.draft.logo || ''));
+    if (oldSmall) ops.push(unphoto(oldSmall));
+    ops.push(cfgOp('logo', S.draft.logo || ''), ...smallOps);
   }
   return ops;
+}
+
+/** نسخة صغيرة (240px) من الشعار لصفحة متابعة الزبون */
+async function logoSmallOps(blob) {
+  const small = await compressImage(blob, 240, 0.82);
+  const id = uid();
+  await photoPut(id, small); pendingPhotos[id] = small;
+  return [...await photoOps([id]), cfgOp('logoSmall', id)];
+}
+/** الشعار القديم (قبل الإصدار 7) ما إله نسخة صغيرة، فنسويها مرة وحدة */
+let logoFixing = false;
+async function ensureLogoSmall() {
+  const logo = cfgVal('logo');
+  if (logoFixing || !logo || cfgVal('logoSmall') || !S.cfg.url || S.queue.length) return;
+  logoFixing = true;
+  try {
+    const u = await photoURL(logo); if (!u) return;
+    mutate(await logoSmallOps(await (await fetch(u)).blob()));
+  } catch { /* نحاول المرة الجاية */ } finally { logoFixing = false; }
 }
