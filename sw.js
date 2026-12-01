@@ -1,5 +1,5 @@
 // يحفظ ملفات التطبيق حتى يفتح حتى بدون نت. غيّر الرقم عند كل تحديث.
-const CACHE = 'khayat-v1';
+const CACHE = 'khayat-v2';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

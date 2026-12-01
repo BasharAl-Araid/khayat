@@ -3,15 +3,17 @@
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات
-  ['length', 'الطول'], ['shoulder', 'الكتف'], ['chest', 'الصدر'], ['waist', 'الوسط'],
-  ['sleeve', 'الردن'], ['sleeveWidth', 'عرض الكم'], ['cuff', 'فتحة الكم'], ['neck', 'الرقبة'],
+  ['length', 'الطول'], ['shoulder', 'الكتف'], ['sleeve', 'الردن'], ['sleeveWidth', 'عرض الردن'],
+  ['neck', 'الرقبة'], ['chest', 'الصدر'], ['netChest', 'صافي الصدر'], ['netBack', 'صافي الظهر'],
+  ['belly', 'البطن'], ['hips', 'الحوض'], ['kneeWidth', 'عرض الركبة'], ['hem', 'الذيال'],
+  ['bazmaLength', 'طول البزمة'], ['bazmaWidth', 'عرض البزمة'],
 ];
 const MODEL = [ // خيارات الموديل
-  ['collar', 'الياخة', ['عادية', 'صينية', 'مدورة', 'بدون']],
-  ['sleeveType', 'الردن', ['عادي', 'كبك', 'أزرار']],
-  ['pockets', 'الجيوب', ['جانبي', 'صدر', 'الاثنين', 'بدون']],
-  ['closure', 'الإغلاق', ['أزرار', 'سحاب']],
-  ['embroidery', 'تطريز', ['لا', 'نعم']],
+  ['collar', 'الياخة', ['نص ياخة', 'نص ياخة وسط', 'نص ياخة عالية', 'ياخة كاملة قطرية', 'ياخة كاملة عادية']],
+  ['sleeveType', 'نوع الردن', ['عادي', 'كبك', 'أزرار']],
+  ['chestPocket', 'جيب الصدر', ['مسطرة', 'رسمي', 'بدون']],
+  ['sidePocket', 'الجيوب الجانبية', ['عادي', 'معلّك', 'بدون']],
+  ['closure', 'الزيك', ['مسطرة دكم', 'سحابة', 'بارز رسمي لاصق', 'بارز رسمي عادي', 'زيك مخفي رسمي']],
 ];
 const STATUSES = [['received', 'مستلم'], ['sewing', 'قيد الخياطة'], ['ready', 'جاهز'], ['delivered', 'مُسلَّم']];
 const ST = Object.fromEntries(STATUSES);
@@ -501,7 +503,8 @@ function printOrder(o) {
   $('#print').innerHTML = `<h1>${esc(S.cfg.shop || 'بطاقة خياطة')}</h1>
     <p>الزبون: <b>${esc(c.name)}</b> — ${esc(c.phone || '')}</p>
     <p>طلب #${esc(String(o.id).slice(-4).toUpperCase())} · الاستلام ${fmtDate(o.received)} · التسليم <b>${fmtDate(o.due) || '—'}</b> · العدد <b>${num(o.qty) || 1}</b></p>
-    <table><tr>${MF.map(([, t]) => `<th>${t}</th>`).join('')}</tr><tr>${MF.map(([k]) => `<td>${esc(m[k] ?? '')}</td>`).join('')}</tr></table>
+    ${[MF.slice(0, 7), MF.slice(7)].map(part => `<table><tr>${part.map(([, t]) => `<th>${t}</th>`).join('')}</tr>
+      <tr>${part.map(([k]) => `<td>${esc(m[k] ?? '')}</td>`).join('')}</tr></table>`).join('')}
     <table><tr>${MODEL.map(([, t]) => `<th>${t}</th>`).join('')}<th>القماش</th><th>اللون</th></tr>
       <tr>${MODEL.map(([k]) => `<td>${esc(o[k] || '')}</td>`).join('')}<td>${esc(o.fabric || '')}</td><td>${esc(o.color || '')}</td></tr></table>
     ${m.notes ? `<p>ملاحظات القياس: ${esc(m.notes)}</p>` : ''}${o.notes ? `<p>ملاحظات: ${esc(o.notes)}</p>` : ''}`;
