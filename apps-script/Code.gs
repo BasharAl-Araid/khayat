@@ -11,7 +11,7 @@ const PIN = '1234';
 const SCHEMA = {
   Customers: { title: 'الزبائن', cols: [
     ['id', 'المعرف'], ['name', 'الاسم'], ['phone', 'الهاتف'], ['address', 'العنوان'],
-    ['notes', 'ملاحظات'], ['created', 'تاريخ الإضافة'],
+    ['notes', 'ملاحظات'], ['created', 'تاريخ الإضافة'], ['photo', 'الصورة'],
   ]},
   Measures: { title: 'القياسات', cols: [
     ['id', 'المعرف'], ['customerId', 'معرف الزبون'], ['date', 'التاريخ'],
@@ -28,6 +28,13 @@ const SCHEMA = {
     ['chestPocket', 'جيب الصدر'], ['sidePocket', 'الجيوب الجانبية'], ['closure', 'الزيك', '', ['الإغلاق']],
     ['fabric', 'القماش'], ['color', 'اللون'], ['total', 'السعر الكلي', 'n'], ['status', 'الحالة'],
     ['received', 'تاريخ الاستلام'], ['due', 'موعد التسليم'], ['notes', 'ملاحظات'],
+  ]},
+  // كل طلب بيه دشداشة أو أكثر، وكل وحدة إلها تفاصيلها (الطلبات القديمة تفاصيلها بتبويب الطلبات)
+  Items: { title: 'الدشاديش', cols: [
+    ['id', 'المعرف'], ['orderId', 'معرف الطلب'], ['customerId', 'معرف الزبون'], ['n', 'الترتيب', 'n'],
+    ['collar', 'الياخة'], ['sleeveType', 'نوع الردن'], ['chestPocket', 'جيب الصدر'],
+    ['sidePocket', 'الجيوب الجانبية'], ['closure', 'الزيك'], ['fabric', 'القماش'], ['color', 'اللون'],
+    ['price', 'السعر', 'n'], ['fabricPhoto', 'صورة القماش'], ['notes', 'ملاحظات'],
   ]},
   Payments: { title: 'الدفعات', cols: [
     ['id', 'المعرف'], ['orderId', 'معرف الطلب'], ['customerId', 'معرف الزبون'],
@@ -59,11 +66,19 @@ function handle_(req) {
     Object.keys(SCHEMA).forEach(k => res[k] = readAll_(k));
     return res;
   }
+  if (req.action === 'photo') {
+    const f = findPhoto_(req.id);
+    if (!f) return null;
+    const b = f.getBlob();
+    return { mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  }
   if (req.action === 'batch') {
     const lock = LockService.getScriptLock();
-    lock.waitLock(20000);
+    lock.waitLock(30000);
     try {
       (req.ops || []).forEach(op => {
+        if (op.op === 'photo') return savePhoto_(op);
+        if (op.op === 'unphoto') return removePhoto_(op.id);
         if (!SCHEMA[op.sheet]) throw new Error('جدول غير معروف: ' + op.sheet);
         if (op.op === 'upsert') upsert_(op.sheet, op.row);
         else if (op.op === 'remove') remove_(op.sheet, op.id);
@@ -80,6 +95,34 @@ function handle_(req) {
 /** شغّلها مرة وحدة من المحرر (وبعد كل تحديث للسكربت) حتى تنسوى التبويبات والأعمدة */
 function setup() {
   Object.keys(SCHEMA).forEach(sheet_);
+  folder_(); // حتى يطلب صلاحية Google Drive للصور
+}
+
+// ---------- الصور: مجلد خاص بـ Google Drive (مو مشارك ويا أحد) ----------
+function folder_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('PHOTO_FOLDER');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* انحذف، نسوي جديد */ } }
+  const f = DriveApp.createFolder('صور تطبيق الخياط');
+  props.setProperty('PHOTO_FOLDER', f.getId());
+  return f;
+}
+function photoName_(id) {
+  if (!/^[a-z0-9]{6,40}$/.test(String(id))) throw new Error('معرف صورة غلط');
+  return id + '.jpg';
+}
+function findPhoto_(id) {
+  const it = folder_().getFilesByName(photoName_(id));
+  return it.hasNext() ? it.next() : null;
+}
+function savePhoto_(op) {
+  if (findPhoto_(op.id)) return;
+  const mime = /^image\/(jpeg|png|webp)$/.test(op.mime) ? op.mime : 'image/jpeg';
+  folder_().createFile(Utilities.newBlob(Utilities.base64Decode(op.data), mime, photoName_(op.id)));
+}
+function removePhoto_(id) {
+  const f = findPhoto_(id);
+  if (f) f.setTrashed(true);
 }
 
 const cache_ = {};

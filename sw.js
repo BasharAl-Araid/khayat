@@ -1,7 +1,9 @@
 // يحفظ ملفات التطبيق حتى يفتح حتى بدون نت.
 // عند كل تحديث: غيّر الرقم هنا، وبـ APP_VERSION بـ app.js، وبـ ?v= بـ index.html
-const CACHE = 'khayat-v3';
-const ASSETS = ['./', 'index.html', 'app.css?v=3', 'app.js?v=3', 'manifest.json',
+const CACHE = 'khayat-v4';
+const FONTS = 'kh-fonts';
+const PHOTOS = 'kh-photos';
+const ASSETS = ['./', 'index.html', 'app.css?v=4', 'draw.js?v=4', 'app.js?v=4', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -12,14 +14,25 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => ![CACHE, FONTS, PHOTOS].includes(k)).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
-// الشبكة أولاً وبدون ذاكرة المتصفح (حتى توصل التحديثات فوراً)، وإذا ما كو نت ياخذ المحفوظ
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (e.request.method !== 'GET') return;
+
+  // خطوط Google: من الذاكرة أولاً
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open(FONTS).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(res => {
+      if (res.ok || res.type === 'opaque') c.put(e.request, res.clone());
+      return res;
+    }))));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+
+  // ملفات التطبيق: الشبكة أولاً وبدون ذاكرة المتصفح، وإذا ما كو نت ياخذ المحفوظ
   e.respondWith(
     fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then(res => {
