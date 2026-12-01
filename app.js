@@ -1,6 +1,8 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
 
+const APP_VERSION = 3;
+
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات
   ['length', 'الطول'], ['shoulder', 'الكتف'], ['sleeve', 'الردن'], ['sleeveWidth', 'عرض الردن'],
@@ -407,6 +409,7 @@ function openSheet(title, body, { form = '', submit = 'حفظ', ctx = {} } = {})
 function closeSheet() {
   $('#sheetWrap').hidden = true; $('#sheet').innerHTML = ''; S.sheetCtx = null;
   document.body.style.overflow = '';
+  if (S.reloadPending) location.reload();
 }
 const field = (name, label, value = '', attrs = '') =>
   `<div class="field"><label for="f_${name}">${label}</label><input id="f_${name}" name="${name}" value="${esc(value)}" ${attrs}></div>`;
@@ -492,8 +495,9 @@ function settingsForm() {
     <div class="card small"><dl class="kv">
       <dt>الزبائن</dt><dd>${S.db.Customers.length}</dd><dt>الطلبات</dt><dd>${S.db.Orders.length}</dd>
       <dt>تغييرات تنتظر</dt><dd>${S.queue.length}</dd></dl></div>
+    <button type="button" class="btn" data-act="updateApp" style="margin-bottom:10px">${I.sync} تحديث التطبيق</button>
     <button type="button" class="btn danger" data-act="resetLocal">مسح النسخة المحلية وإعادة التحميل</button>
-    <p class="small muted center">البيانات الأصلية محفوظة بـ Google Sheets</p>`,
+    <p class="small muted center">البيانات الأصلية محفوظة بـ Google Sheets · الإصدار ${APP_VERSION}</p>`,
     { form: 'settings' });
 }
 
@@ -634,6 +638,15 @@ const ACT = {
     try { await api({ action: 'ping' }, cfg); toast('الاتصال شغّال ✅'); }
     catch (e) { toast(e.message || 'فشل الاتصال', true); }
   },
+  async updateApp() {
+    toast('جاري التحديث…');
+    try {
+      const regs = navigator.serviceWorker ? await navigator.serviceWorker.getRegistrations() : [];
+      await Promise.all(regs.map(r => r.unregister()));
+      if (window.caches) await Promise.all((await caches.keys()).map(k => caches.delete(k)));
+    } catch { /* نكمل بإعادة التحميل */ }
+    location.replace(location.pathname + '?u=' + Date.now());
+  },
   resetLocal() {
     if (S.queue.length && !confirm(`عندك ${S.queue.length} تغيير بعده ما وصل للشيت وراح يضيع. تكمل؟`)) return;
     if (!S.queue.length && !confirm('تمسح النسخة المحلية وتحمّل من الشيت من جديد؟')) return;
@@ -672,5 +685,19 @@ document.addEventListener('input', e => {
 render();
 sync();
 window.addEventListener('online', () => sync());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // إذا وصلت نسخة جديدة، يعيد التحميل مرة وحدة حتى تشتغل
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || S.reloadPending) return;
+    S.reloadPending = true;
+    if ($('#sheetWrap').hidden) location.reload(); // وإذا نموذج مفتوح، ينتظر لحد ما يتسكّر
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  sync();
+  // الآيفون يرجّع الصفحة من الذاكرة، فنفحص إذا اكو نسخة جديدة كل ما ينفتح التطبيق
+  if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+});
