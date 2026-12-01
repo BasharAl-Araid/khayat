@@ -1,6 +1,6 @@
 'use strict';
 /* ============ تطبيق الخياط ============ */
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 
 // ---------- الإعدادات الثابتة ----------
 const MF = [ // القياسات (ثابتة لكل دشاديش الطلب)
@@ -387,17 +387,22 @@ function waPhone(p) {
   else if (d.length === 10 && d.startsWith('7')) d = '964' + d;
   return d;
 }
-/** رابط الواتساب: العادي (wa.me) أو واتساب الأعمال حسب الإعدادات */
-const waLink = (phone, text) => S.ui.wa === 'biz'
-  ? `whatsapp-business://send?phone=${waPhone(phone)}&text=${encodeURIComponent(text)}`
-  : `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
-/** روابط التطبيقات (whatsapp-business:) لازم تنفتح بنفس الصفحة مو بتبويب جديد */
-function openWa(url) { if (url.startsWith('https:')) window.open(url, '_blank'); else location.href = url; }
+const waLink = (phone, text) => `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(text)}`;
+/**
+ * واتساب الأعمال بالآيفون ما يقبل روابط مباشرة، فإذا مختار "الأعمال" بالإعدادات
+ * نفتح قائمة المشاركة مال الآيفون بالرسالة، والمستخدم يختار واتساب الأعمال والمحادثة.
+ */
+function shareWa(url) {
+  const text = new URL(url).searchParams.get('text') || '';
+  navigator.share({ text }).catch(e => { if (e.name !== 'AbortError') window.open(url, '_blank'); });
+}
+const useShare = () => S.ui.wa === 'biz' && !!navigator.share;
+function openWa(url) { if (useShare()) shareWa(url); else window.open(url, '_blank'); }
 document.addEventListener('click', e => {
-  const a = e.target.closest && e.target.closest('a[href^="whatsapp-business:"]');
-  if (!a) return;
-  e.preventDefault();
-  location.href = a.getAttribute('href');
+  const a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]');
+  if (!a || !useShare()) return;
+  e.preventDefault(); // بدون stopPropagation حتى علامة "انبعث" بالحملات تشتغل
+  shareWa(a.getAttribute('href'));
 }, true);
 const shopLine = () => shopName() ? `\n${shopName()}` : '';
 function msgReady(c, o) {
@@ -742,6 +747,7 @@ function settingsForm() {
     <div class="card">
       ${chipRow('theme', THEMES, 'الثيم')}
       ${chipRow('wa', { wa: 'واتساب العادي', biz: 'واتساب الأعمال' }, 'الرسائل تنبعث من')}
+      <p class="small muted" style="margin:-4px 6px 10px">"الأعمال" يفتح قائمة المشاركة: اختار منها واتساب الأعمال وبعدين محادثة الزبون.</p>
       <div class="opt"><span>اللون</span><div class="swatches">${Object.entries(ACCENTS).map(([v, [t, hex]]) =>
         `<button type="button" class="swatch${S.ui.accent === v ? ' on' : ''}" data-act="ui" data-k="accent" data-v="${v}" style="--c:${hex}" aria-label="${t}"></button>`).join('')}</div></div>
       ${chipRow('size', SIZES, 'حجم الخط')}
